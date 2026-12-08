@@ -1,10 +1,70 @@
 using System;
+using System.Collections;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 public class ShieldHitTests
 {
+    [UnityTest]
+    public IEnumerator DirectHitsAndFailedSwipesEndGame()
+    {
+        yield return new EnterPlayMode();
+
+        var assembly = Assembly.Load("Assembly-CSharp");
+        var projectileType = assembly.GetType("Projectile");
+        var feedbackType = assembly.GetType("ProjectileFeedback");
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var feedback = new GameObject("Test game state").AddComponent(feedbackType);
+        var health = feedbackType.GetField("health", flags);
+        var deflections = feedbackType.GetField("deflections", flags);
+        var isGameOver = feedbackType.GetProperty("IsGameOver");
+        var hitPlayer = projectileType.GetMethod("HitPlayer", flags);
+        var handleHit = projectileType.GetMethod("HandleHit", flags);
+        var shieldObject = new GameObject("Test shield");
+        var shieldCollider = shieldObject.AddComponent<BoxCollider>();
+        shieldObject.AddComponent(assembly.GetType("Shield"));
+        var shieldHit = new object[] { shieldCollider, Vector3.zero, Vector3.back };
+
+        Assert.That(health.GetValue(feedback), Is.EqualTo(3));
+        feedbackType.GetMethod("ReportDeflection").Invoke(null, null);
+        Assert.That(health.GetValue(feedback), Is.EqualTo(3));
+        Assert.That(deflections.GetValue(feedback), Is.EqualTo(1));
+
+        var dropped = CreateProjectile();
+        handleHit.Invoke(dropped, shieldHit);
+        handleHit.Invoke(dropped, shieldHit);
+        hitPlayer.Invoke(dropped, null);
+        Assert.That(health.GetValue(feedback), Is.EqualTo(2));
+        Assert.That(deflections.GetValue(feedback), Is.EqualTo(1));
+
+        var first = CreateProjectile();
+        hitPlayer.Invoke(first, null);
+        hitPlayer.Invoke(first, null);
+        Assert.That(health.GetValue(feedback), Is.EqualTo(1));
+        Assert.That(isGameOver.GetValue(null), Is.False);
+
+        var extra = CreateProjectile();
+        LogAssert.Expect(LogType.Log, "игра завершена");
+        handleHit.Invoke(CreateProjectile(), shieldHit);
+        hitPlayer.Invoke(extra, null);
+        Assert.That(health.GetValue(feedback), Is.Zero);
+        Assert.That(isGameOver.GetValue(null), Is.True);
+        yield return null;
+        Assert.That(extra == null, Is.True);
+
+        yield return new ExitPlayMode();
+
+        Component CreateProjectile()
+        {
+            var ball = new GameObject("Test projectile");
+            ball.transform.position = Vector3.one * 100f;
+            ball.AddComponent<SphereCollider>();
+            return (Component)ball.AddComponent(projectileType);
+        }
+    }
+
     [Test]
     public void IncomingSceneryHitPreservesFlightAndDirectHitHidesBall()
     {

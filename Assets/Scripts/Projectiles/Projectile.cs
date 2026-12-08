@@ -14,7 +14,7 @@ public class Projectile : MonoBehaviour
     }
 
     [Header("Motion")]
-    public float speed = 15f;
+    public float speed = 8f;
 
     [Tooltip("Seconds before the projectile auto-despawns. 0 = never.")]
     public float maxLifetime = 8f;
@@ -65,6 +65,42 @@ public class Projectile : MonoBehaviour
     private Vector3 previousPosition;
 
     public bool IsDeflected => isDeflected;
+    
+    //Запас времени до генерации следующих туррелей
+    private const float IncomingSlotCooldown = 2f;
+    private static readonly float[] incomingSlotReadyTimes = new float[2];
+    private int incomingSlot = -1;
+
+    internal static bool HasIncomingSlot =>
+        System.Array.FindIndex(incomingSlotReadyTimes, IsIncomingSlotReady) >= 0;
+
+    private static bool IsIncomingSlotReady(float readyTime) => Time.time >= readyTime;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetIncomingSlots()
+    {
+        System.Array.Clear(incomingSlotReadyTimes, 0, incomingSlotReadyTimes.Length);
+    }
+
+    internal void ReserveIncomingSlot()
+    {
+        incomingSlot = System.Array.FindIndex(incomingSlotReadyTimes, IsIncomingSlotReady);
+        if (incomingSlot >= 0)
+            incomingSlotReadyTimes[incomingSlot] = float.PositiveInfinity;
+    }
+
+    private void ReleaseIncomingSlot()
+    {
+        if (incomingSlot < 0) return;
+
+        incomingSlotReadyTimes[incomingSlot] = Time.time + IncomingSlotCooldown;
+        incomingSlot = -1;
+    }
+
+    void OnDisable()
+    {
+        ReleaseIncomingSlot();
+    }
 
     void Awake()
     {
@@ -103,6 +139,8 @@ public class Projectile : MonoBehaviour
 
     void FixedUpdate()
     {
+        if (ProjectileFeedback.IsGameOver) return;
+
         if (Time.time >= despawnTime)
         {
             Despawn();
@@ -149,7 +187,7 @@ public class Projectile : MonoBehaviour
 
     void HandleHit(Collider other, Vector3 point, Vector3 normal)
     {
-        if (isDropped || hitPlayer) return;
+        if (isDropped || hitPlayer || ProjectileFeedback.IsGameOver) return;
         if (other.GetComponentInParent<Projectile>() != null)
         {
             Physics.IgnoreCollision(col, other, true);
@@ -182,7 +220,7 @@ public class Projectile : MonoBehaviour
             }
         }
 
-        // Failed swipes drop the ball without damaging the player yet.
+        // Failed swipes damage the player and drop the ball.
         if (other.GetComponentInParent<Shield>() != null)
         {
             Drop();
@@ -220,7 +258,8 @@ public class Projectile : MonoBehaviour
     void Deflect(Shield shield, Vector3 point, Vector3 normal)
     {
         isDeflected = true;
-        ProjectileFeedback.Report(true);
+        ReleaseIncomingSlot();
+        ProjectileFeedback.ReportDeflection();
         despawnTime = maxLifetime > 0f ? Time.time + maxLifetime : float.PositiveInfinity;
 
         // Return towards the field; lateral hand motion steers within a 30 degree cone.
@@ -275,9 +314,10 @@ public class Projectile : MonoBehaviour
     private bool hitPlayer;
     void HitPlayer()
     {
-        if (isDropped || isDeflected || hitPlayer) return;
+        if (isDropped || isDeflected || hitPlayer || ProjectileFeedback.IsGameOver) return;
         hitPlayer = true;
-        ProjectileFeedback.Report(false);
+        ReleaseIncomingSlot();
+        ProjectileFeedback.ReportDamage("попадание в игрока");
         rb.linearVelocity = Vector3.zero;
         col.enabled = false;
         foreach (var visual in GetComponentsInChildren<Renderer>()) visual.enabled = false;
@@ -286,13 +326,14 @@ public class Projectile : MonoBehaviour
 
     void Drop()
     {
-        if (isDropped || isDeflected) return;
+        if (isDropped || isDeflected || hitPlayer || ProjectileFeedback.IsGameOver) return;
         isDropped = true;
+        ReleaseIncomingSlot();
         rb.linearVelocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
         rb.useGravity = true;
         despawnTime = Time.time + Mathf.Max(0.1f, droppedLifetime);
-        ProjectileFeedback.Report(false);
+        ProjectileFeedback.ReportDamage("снаряд упал после контакта со щитом");
     }
 
     void Despawn()

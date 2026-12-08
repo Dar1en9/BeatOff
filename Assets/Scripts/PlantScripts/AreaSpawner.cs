@@ -34,6 +34,8 @@ public class AreaSpawner : MonoBehaviour
 
     void Update()
     {
+        if (ProjectileFeedback.IsGameOver) return;
+
         timer += Time.deltaTime;
         if (timer >= spawnInterval)
         {

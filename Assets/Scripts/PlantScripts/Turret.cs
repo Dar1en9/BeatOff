@@ -72,6 +72,8 @@ public class Turret : MonoBehaviour
 
     void Update()
     {
+        if (ProjectileFeedback.IsGameOver) return;
+
         if (debugLogs)
         {
             if (target == null) { Debug.LogWarning($"[Turret] {name}: target is null"); return; }
@@ -91,7 +93,7 @@ public class Turret : MonoBehaviour
             if (debugLogs)
                 Debug.Log($"[Turret] {name}: trying to fire, CanFire={can}, angle={Vector3.Angle(transform.forward, aimPoint - GetMuzzlePosition())}, dist={Vector3.Distance(GetMuzzlePosition(), aimPoint)}");
 
-            if (can)
+            if (can && Projectile.HasIncomingSlot)
                 Fire(aimPoint);
 
             nextShotTime = Time.time + Random.Range(minInterval, maxInterval);
@@ -145,6 +147,7 @@ public class Turret : MonoBehaviour
         if (p != null)
         {
             p.Initialize(dir, gameObject);
+            p.ReserveIncomingSlot();
         }
         else
         {
