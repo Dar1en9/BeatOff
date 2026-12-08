@@ -7,6 +7,102 @@ using UnityEngine.TestTools;
 
 public class ShieldHitTests
 {
+    [TestCase(0, 1, 0, 200, 2f, 2, 0f)]
+    [TestCase(200, 1, 0, 200, 2f, 2, 1f)]
+    [TestCase(201, 2, 201, 600, 1.5f, 2, 0f)]
+    [TestCase(600, 2, 201, 600, 1.5f, 2, 1f)]
+    [TestCase(601, 3, 601, 1500, 1.2f, 2, 0f)]
+    [TestCase(1500, 3, 601, 1500, 1.2f, 2, 1f)]
+    [TestCase(1501, 4, 1501, 9999, 1f, 3, 1f)]
+    [TestCase(10000, 4, 1501, 9999, 1f, 3, 1f)]
+    public void DifficultyUsesInclusiveScoreRanges(
+        int score, int level, int minimum, int maximum, float cooldown, int slots, float progress)
+    {
+        var feedbackType = Assembly.Load("Assembly-CSharp").GetType("ProjectileFeedback");
+        var difficulty = feedbackType.GetMethod("GetDifficulty", BindingFlags.Static | BindingFlags.NonPublic)
+            .Invoke(null, new object[] { score });
+        var tier = difficulty.GetType();
+
+        Assert.That(tier.GetField("Level").GetValue(difficulty), Is.EqualTo(level));
+        Assert.That(tier.GetField("MinimumScore").GetValue(difficulty), Is.EqualTo(minimum));
+        Assert.That(tier.GetField("MaximumScore").GetValue(difficulty), Is.EqualTo(maximum));
+        Assert.That(tier.GetField("IncomingSlotCooldown").GetValue(difficulty), Is.EqualTo(cooldown));
+        Assert.That(tier.GetField("IncomingSlotLimit").GetValue(difficulty), Is.EqualTo(slots));
+        Assert.That(tier.GetMethod("Progress").Invoke(difficulty, new object[] { score }), Is.EqualTo(progress));
+    }
+
+    [UnityTest]
+    public IEnumerator FinalDifficultyOpensThirdSharedSlotAndUpdatesHud()
+    {
+        yield return new EnterPlayMode();
+
+        var assembly = Assembly.Load("Assembly-CSharp");
+        var projectileType = assembly.GetType("Projectile");
+        var feedbackType = assembly.GetType("ProjectileFeedback");
+        const BindingFlags instanceFlags = BindingFlags.Instance | BindingFlags.NonPublic;
+        const BindingFlags staticFlags = BindingFlags.Static | BindingFlags.NonPublic;
+        var feedback = new GameObject("Test game state").AddComponent(feedbackType);
+        var camera = new GameObject("Test HUD camera").AddComponent<Camera>();
+        feedbackType.GetMethod("CreateHud", instanceFlags).Invoke(feedback, new object[] { camera });
+        var fill = (RectTransform)feedbackType.GetField("progressFill", instanceFlags).GetValue(feedback);
+        var deflections = feedbackType.GetField("deflections", instanceFlags);
+        var reportDeflection = feedbackType.GetMethod("ReportDeflection");
+        var reserveSlot = projectileType.GetMethod("ReserveIncomingSlot", instanceFlags);
+        var hasSlot = projectileType.GetProperty("HasIncomingSlot", staticFlags);
+        var readyTimes = (float[])projectileType.GetField("incomingSlotReadyTimes", staticFlags).GetValue(null);
+
+        var first = CreateProjectile();
+        reserveSlot.Invoke(first, null);
+        reserveSlot.Invoke(CreateProjectile(), null);
+        Assert.That(hasSlot.GetValue(null), Is.False);
+        Assert.That(fill.anchorMax.x, Is.Zero);
+
+        deflections.SetValue(feedback, 9);
+        reportDeflection.Invoke(null, null);
+        Assert.That(LabelText("levelLabel"), Is.EqualTo("Уровень 1"));
+        Assert.That(fill.anchorMax.x, Is.EqualTo(1f));
+        reportDeflection.Invoke(null, null);
+        Assert.That(LabelText("levelLabel"), Is.EqualTo("Уровень 2"));
+        Assert.That(LabelText("minimumScoreLabel"), Is.EqualTo("201"));
+        Assert.That(LabelText("maximumScoreLabel"), Is.EqualTo("600"));
+        Assert.That(fill.anchorMax.x, Is.EqualTo(19f / 399f).Within(0.001f));
+
+        deflections.SetValue(feedback, 74);
+        reportDeflection.Invoke(null, null);
+        Assert.That(LabelText("levelLabel"), Is.EqualTo("Уровень 3"));
+        Assert.That(hasSlot.GetValue(null), Is.False);
+        reportDeflection.Invoke(null, null);
+        Assert.That(LabelText("levelLabel"), Is.EqualTo("Уровень 4"));
+        Assert.That(LabelText("maximumScoreLabel"), Is.EqualTo("9999"));
+        Assert.That(hasSlot.GetValue(null), Is.True);
+        reserveSlot.Invoke(CreateProjectile(), null);
+        Assert.That(hasSlot.GetValue(null), Is.False);
+
+        projectileType.GetMethod("ReleaseIncomingSlot", instanceFlags).Invoke(first, null);
+        Assert.That(readyTimes[0], Is.EqualTo(Time.time + 1f).Within(0.001f));
+        Assert.That(hasSlot.GetValue(null), Is.False);
+
+        deflections.SetValue(feedback, 499);
+        reportDeflection.Invoke(null, null);
+        Assert.That(LabelText("scoreLabel"), Is.EqualTo("Очки: 10000"));
+        Assert.That(fill.anchorMax.x, Is.EqualTo(1f));
+        yield return new ExitPlayMode();
+
+        Component CreateProjectile()
+        {
+            var ball = new GameObject("Test projectile");
+            ball.transform.position = Vector3.one * 100f;
+            ball.AddComponent<SphereCollider>();
+            return (Component)ball.AddComponent(projectileType);
+        }
+
+        string LabelText(string field)
+        {
+            var label = feedbackType.GetField(field, instanceFlags).GetValue(feedback);
+            return (string)label.GetType().GetProperty("text").GetValue(label);
+        }
+    }
+
     [UnityTest]
     public IEnumerator DirectHitsAndFailedSwipesEndGame()
     {
@@ -18,7 +114,8 @@ public class ShieldHitTests
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var feedback = new GameObject("Test game state").AddComponent(feedbackType);
         var health = feedbackType.GetField("health", flags);
-        var deflections = feedbackType.GetField("deflections", flags);
+        var score = feedbackType.GetProperty("Score");
+        var reportDeflection = feedbackType.GetMethod("ReportDeflection");
         var isGameOver = feedbackType.GetProperty("IsGameOver");
         var hitPlayer = projectileType.GetMethod("HitPlayer", flags);
         var handleHit = projectileType.GetMethod("HandleHit", flags);
@@ -27,21 +124,29 @@ public class ShieldHitTests
         shieldObject.AddComponent(assembly.GetType("Shield"));
         var shieldHit = new object[] { shieldCollider, Vector3.zero, Vector3.back };
 
-        Assert.That(health.GetValue(feedback), Is.EqualTo(3));
-        feedbackType.GetMethod("ReportDeflection").Invoke(null, null);
-        Assert.That(health.GetValue(feedback), Is.EqualTo(3));
-        Assert.That(deflections.GetValue(feedback), Is.EqualTo(1));
+        int startingHealth = (int)feedbackType.GetField("MaxHealth", BindingFlags.Static | BindingFlags.NonPublic)
+            .GetRawConstantValue();
+        Assert.That(health.GetValue(feedback), Is.EqualTo(startingHealth));
+        Assert.That(score.GetValue(feedback), Is.Zero);
+        reportDeflection.Invoke(null, null);
+        Assert.That(score.GetValue(feedback), Is.EqualTo(20));
+        reportDeflection.Invoke(null, null);
+        Assert.That(health.GetValue(feedback), Is.EqualTo(startingHealth));
+        Assert.That(score.GetValue(feedback), Is.EqualTo(40));
 
         var dropped = CreateProjectile();
         handleHit.Invoke(dropped, shieldHit);
         handleHit.Invoke(dropped, shieldHit);
         hitPlayer.Invoke(dropped, null);
-        Assert.That(health.GetValue(feedback), Is.EqualTo(2));
-        Assert.That(deflections.GetValue(feedback), Is.EqualTo(1));
+        Assert.That(health.GetValue(feedback), Is.EqualTo(startingHealth - 1));
+        Assert.That(score.GetValue(feedback), Is.EqualTo(40));
 
         var first = CreateProjectile();
         hitPlayer.Invoke(first, null);
         hitPlayer.Invoke(first, null);
+        Assert.That(health.GetValue(feedback), Is.EqualTo(startingHealth - 2));
+        for (int remaining = startingHealth - 2; remaining > 1; remaining--)
+            hitPlayer.Invoke(CreateProjectile(), null);
         Assert.That(health.GetValue(feedback), Is.EqualTo(1));
         Assert.That(isGameOver.GetValue(null), Is.False);
 
@@ -49,7 +154,9 @@ public class ShieldHitTests
         LogAssert.Expect(LogType.Log, "игра завершена");
         handleHit.Invoke(CreateProjectile(), shieldHit);
         hitPlayer.Invoke(extra, null);
+        reportDeflection.Invoke(null, null);
         Assert.That(health.GetValue(feedback), Is.Zero);
+        Assert.That(score.GetValue(feedback), Is.EqualTo(40));
         Assert.That(isGameOver.GetValue(null), Is.True);
         yield return null;
         Assert.That(extra == null, Is.True);

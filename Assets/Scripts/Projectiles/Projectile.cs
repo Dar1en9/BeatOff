@@ -66,25 +66,26 @@ public class Projectile : MonoBehaviour
 
     public bool IsDeflected => isDeflected;
     
-    //Запас времени до генерации следующих туррелей
-    private const float IncomingSlotCooldown = 2f;
-    private static readonly float[] incomingSlotReadyTimes = new float[2];
+    // Shared across turrets. The third slot opens at difficulty level 4.
+    private static readonly float[] incomingSlotReadyTimes = new float[3];
     private int incomingSlot = -1;
 
-    internal static bool HasIncomingSlot =>
-        System.Array.FindIndex(incomingSlotReadyTimes, IsIncomingSlotReady) >= 0;
+    internal static bool HasIncomingSlot => FindIncomingSlot() >= 0;
+
+    private static int FindIncomingSlot() => System.Array.FindIndex(
+        incomingSlotReadyTimes, 0, ProjectileFeedback.CurrentDifficulty.IncomingSlotLimit, IsIncomingSlotReady);
 
     private static bool IsIncomingSlotReady(float readyTime) => Time.time >= readyTime;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetIncomingSlots()
+    internal static void ResetIncomingSlots()
     {
         System.Array.Clear(incomingSlotReadyTimes, 0, incomingSlotReadyTimes.Length);
     }
 
     internal void ReserveIncomingSlot()
     {
-        incomingSlot = System.Array.FindIndex(incomingSlotReadyTimes, IsIncomingSlotReady);
+        incomingSlot = FindIncomingSlot();
         if (incomingSlot >= 0)
             incomingSlotReadyTimes[incomingSlot] = float.PositiveInfinity;
     }
@@ -93,7 +94,7 @@ public class Projectile : MonoBehaviour
     {
         if (incomingSlot < 0) return;
 
-        incomingSlotReadyTimes[incomingSlot] = Time.time + IncomingSlotCooldown;
+        incomingSlotReadyTimes[incomingSlot] = Time.time + ProjectileFeedback.CurrentDifficulty.IncomingSlotCooldown;
         incomingSlot = -1;
     }
 
@@ -258,8 +259,8 @@ public class Projectile : MonoBehaviour
     void Deflect(Shield shield, Vector3 point, Vector3 normal)
     {
         isDeflected = true;
-        ReleaseIncomingSlot();
         ProjectileFeedback.ReportDeflection();
+        ReleaseIncomingSlot();
         despawnTime = maxLifetime > 0f ? Time.time + maxLifetime : float.PositiveInfinity;
 
         // Return towards the field; lateral hand motion steers within a 30 degree cone.
