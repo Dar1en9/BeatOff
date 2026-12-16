@@ -128,7 +128,7 @@ public class Turret : MonoBehaviour
     }
 
     
-    void Fire(Vector3 aimPoint)
+    protected virtual void Fire(Vector3 aimPoint)
     {
         Vector3 muzzlePos = GetMuzzlePosition();
         Vector3 dir = (aimPoint - muzzlePos).normalized;
@@ -148,6 +148,7 @@ public class Turret : MonoBehaviour
         {
             p.Initialize(dir, gameObject);
             p.ReserveIncomingSlot();
+            OnFired(p);
         }
         else
         {
@@ -158,6 +159,9 @@ public class Turret : MonoBehaviour
         }
     }
 
+
+    /// <summary>Override to react to each shot.</summary>
+    protected virtual void OnFired(Projectile shot) { }
 
     Vector3 GetMuzzlePosition()
     {

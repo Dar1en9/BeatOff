@@ -224,7 +224,7 @@ public class Projectile : MonoBehaviour
         // Failed swipes damage the player and drop the ball.
         if (other.GetComponentInParent<Shield>() != null)
         {
-            Drop();
+            if (DropsOnFailedDeflect) Drop();
             return;
         }
         // --- Player damage ---
@@ -318,11 +318,19 @@ public class Projectile : MonoBehaviour
         if (isDropped || isDeflected || hitPlayer || ProjectileFeedback.IsGameOver) return;
         hitPlayer = true;
         ReleaseIncomingSlot();
-        ProjectileFeedback.ReportDamage("попадание в игрока");
+        OnPlayerHit();
         rb.linearVelocity = Vector3.zero;
         col.enabled = false;
         foreach (var visual in GetComponentsInChildren<Renderer>()) visual.enabled = false;
         despawnTime = Time.time + 0.02f;
+    }
+
+    // Override these in subclasses to make new projectile types.
+    protected virtual bool DropsOnFailedDeflect => true;
+
+    protected virtual void OnPlayerHit()
+    {
+        ProjectileFeedback.ReportDamage("попадание в игрока");
     }
 
     void Drop()

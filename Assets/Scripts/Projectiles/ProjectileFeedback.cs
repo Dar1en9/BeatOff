@@ -4,12 +4,17 @@ using UnityEngine.UI;
 [DisallowMultipleComponent]
 public class ProjectileFeedback : MonoBehaviour
 {
-    private const int MaxHealth = 5;
-    private const int PointsPerDeflection = 20;
+    [Header("Game Settings")]
+    [SerializeField, Min(1)] private int maxHealth = 5;
+    [SerializeField, Min(1)] private int maxCharges = 10;
+    [SerializeField, Min(0)] private int projectileDeflectionScore = 20;
+
     private static ProjectileFeedback instance;
 
-    private int health = MaxHealth;
+    private int health;
     private int deflections;
+    private int charges;
+    private Text chargeLabel;
     private Text hud;
     private Text scoreLabel;
     private Text levelLabel;
@@ -38,7 +43,8 @@ public class ProjectileFeedback : MonoBehaviour
             Level == 4 ? 1f : Mathf.InverseLerp(MinimumScore, MaximumScore, score);
     }
 
-    public int Score => deflections * PointsPerDeflection;
+    public int Score => deflections * projectileDeflectionScore;
+    public static int MaxCharges => instance != null ? instance.maxCharges : 0;
     public static bool IsGameOver => instance != null && instance.health == 0;
     internal static DifficultyTier CurrentDifficulty => GetDifficulty(instance != null ? instance.Score : 0);
 
@@ -52,6 +58,7 @@ public class ProjectileFeedback : MonoBehaviour
 
     void Awake()
     {
+        health = maxHealth;
         instance = this;
         Projectile.ResetIncomingSlots();
     }
@@ -80,6 +87,25 @@ public class ProjectileFeedback : MonoBehaviour
         }
     }
 
+    public static void ReportCharge(int amount)
+    {
+        if (IsGameOver || instance == null) return;
+
+        instance.charges = Mathf.Min(instance.charges + amount, instance.maxCharges);
+        ScreenBorder.FlashPickup();
+        instance.RefreshHud();
+    }
+
+    /// <summary>Spends all charges if the meter is full.</summary>
+    public static bool TryUseCharges()
+    {
+        if (IsGameOver || instance == null || instance.charges < instance.maxCharges) return false;
+
+        instance.charges = 0;
+        instance.RefreshHud();
+        return true;
+    }
+
     public static void ReportDamage(string reason)
     {
         if (IsGameOver) return;
@@ -88,6 +114,7 @@ public class ProjectileFeedback : MonoBehaviour
         if (instance == null) return;
 
         instance.health--;
+        ScreenBorder.FlashDamage();
         instance.RefreshHud();
         if (IsGameOver)
         {
@@ -108,7 +135,7 @@ public class ProjectileFeedback : MonoBehaviour
         canvasRect.localPosition = new Vector3(-0.5f, 0.4f, 1f);
         canvasRect.localScale = Vector3.one * 0.001f;
         canvasRect.pivot = new Vector2(0.5f, 1f);
-        canvasRect.sizeDelta = new Vector2(360f, 145f);
+        canvasRect.sizeDelta = new Vector2(360f, 185f);
 
         hud = CreateLabel(canvasRect, "Health", 0f, 38f, 34, TextAnchor.MiddleLeft);
 
@@ -126,6 +153,7 @@ public class ProjectileFeedback : MonoBehaviour
         minimumScoreLabel = CreateLabel(canvasRect, "Level start", 75f, 29f, 22, TextAnchor.MiddleLeft);
         maximumScoreLabel = CreateLabel(canvasRect, "Level end", 75f, 29f, 22, TextAnchor.MiddleRight);
         scoreLabel = CreateLabel(canvasRect, "Score", 105f, 38f, 34, TextAnchor.MiddleLeft);
+        chargeLabel = CreateLabel(canvasRect, "Charge", 145f, 38f, 30, TextAnchor.MiddleLeft);
         RefreshHud();
     }
 
@@ -163,8 +191,11 @@ public class ProjectileFeedback : MonoBehaviour
         if (hud == null) return;
 
         var difficulty = GetDifficulty(Score);
-        hud.text = $"Здоровье: {health}/{MaxHealth}";
+        hud.text = $"Здоровье: {health}/{maxHealth}";
         scoreLabel.text = $"Очки: {Score}";
+        chargeLabel.text = charges >= maxCharges
+            ? "Атака готова!"
+            : $"Заряд: {charges}/{maxCharges}";
         levelLabel.text = $"Уровень {difficulty.Level}";
         minimumScoreLabel.text = difficulty.MinimumScore.ToString();
         maximumScoreLabel.text = difficulty.MaximumScore.ToString();

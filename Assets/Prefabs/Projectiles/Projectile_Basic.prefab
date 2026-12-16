@@ -69,7 +69,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
+  - {fileID: 2100000, guid: 40d5f39ae0668b14f9d71f56c2981be7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -166,7 +166,7 @@ MonoBehaviour:
     m_Bits: 16
   deflectedLayerName: DeflectedProjectile
   postDeflectIgnoreTime: 0.05
-  deflectVfxPrefab: {fileID: 0}
+  deflectVfxPrefab: {fileID: 729674866892401526, guid: 61419cba2c6b022408457e3e1d688fa8, type: 3}
   impactVfxPrefab: {fileID: 0}
   debugLogs: 0
   droppedLifetime: 0.4
