@@ -42,6 +42,18 @@ public class AreaSpawner : MonoBehaviour
     private float timer;
     private readonly List<GameObject> alive = new List<GameObject>();
 
+    internal void ClearRound()
+    {
+        foreach (var plant in alive)
+        {
+            if (plant == null) continue;
+            plant.SetActive(false);
+            Destroy(plant);
+        }
+        alive.Clear();
+        timer = 0f;
+    }
+
     void Update()
     {
         if (ProjectileFeedback.IsGameOver) return;

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 public class ShieldHitTests
@@ -35,15 +36,17 @@ public class ShieldHitTests
     public IEnumerator FinalDifficultyOpensThirdSharedSlotAndUpdatesHud()
     {
         yield return new EnterPlayMode();
+        yield return SceneManager.LoadSceneAsync("BasicScene");
 
         var assembly = Assembly.Load("Assembly-CSharp");
         var projectileType = assembly.GetType("Projectile");
         var feedbackType = assembly.GetType("ProjectileFeedback");
         const BindingFlags instanceFlags = BindingFlags.Instance | BindingFlags.NonPublic;
         const BindingFlags staticFlags = BindingFlags.Static | BindingFlags.NonPublic;
-        var feedback = new GameObject("Test game state").AddComponent(feedbackType);
-        var camera = new GameObject("Test HUD camera").AddComponent<Camera>();
-        feedbackType.GetMethod("CreateHud", instanceFlags).Invoke(feedback, new object[] { camera });
+        var stateObject = Array.Find(SceneManager.GetActiveScene().GetRootGameObjects(),
+            root => root.name == "Player game state");
+        var feedback = stateObject.GetComponent(feedbackType);
+        stateObject.SetActive(true);
         var fill = (RectTransform)feedbackType.GetField("progressFill", instanceFlags).GetValue(feedback);
         var deflections = feedbackType.GetField("deflections", instanceFlags);
         var reportDeflection = feedbackType.GetMethod("ReportDeflection");
@@ -124,8 +127,7 @@ public class ShieldHitTests
         shieldObject.AddComponent(assembly.GetType("Shield"));
         var shieldHit = new object[] { shieldCollider, Vector3.zero, Vector3.back };
 
-        int startingHealth = (int)feedbackType.GetField("MaxHealth", BindingFlags.Static | BindingFlags.NonPublic)
-            .GetRawConstantValue();
+        int startingHealth = (int)feedbackType.GetField("maxHealth", flags).GetValue(feedback);
         Assert.That(health.GetValue(feedback), Is.EqualTo(startingHealth));
         Assert.That(score.GetValue(feedback), Is.Zero);
         reportDeflection.Invoke(null, null);

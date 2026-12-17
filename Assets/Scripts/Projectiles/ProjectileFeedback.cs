@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -14,13 +15,16 @@ public class ProjectileFeedback : MonoBehaviour
     private int health;
     private int deflections;
     private int charges;
-    private Text chargeLabel;
-    private Text hud;
-    private Text scoreLabel;
-    private Text levelLabel;
-    private Text minimumScoreLabel;
-    private Text maximumScoreLabel;
-    private RectTransform progressFill;
+    [SerializeField] private Text chargeLabel;
+    [SerializeField] private Text hud;
+    [SerializeField] private Text scoreLabel;
+    [SerializeField] private Text levelLabel;
+    [SerializeField] private Text minimumScoreLabel;
+    [SerializeField] private Text maximumScoreLabel;
+    [SerializeField] private RectTransform progressFill;
+    [SerializeField] private GameObject hudCanvas;
+
+    internal event Action<int, int> RoundEnded;
 
     internal readonly struct DifficultyTier
     {
@@ -56,23 +60,26 @@ public class ProjectileFeedback : MonoBehaviour
         _ => new DifficultyTier(4, 1501, 9999, 1f, 3)
     };
 
-    void Awake()
+    void OnEnable()
     {
         health = maxHealth;
+        deflections = 0;
+        charges = 0;
         instance = this;
         Projectile.ResetIncomingSlots();
+        if (hudCanvas != null)
+        {
+            RefreshHud();
+            hudCanvas.SetActive(true);
+        }
     }
 
-    void LateUpdate()
-    {
-        if (hud == null && Camera.main is Camera camera)
-            CreateHud(camera);
-    }
-
-    void OnDestroy()
+    void OnDisable()
     {
         if (instance == this)
             instance = null;
+        if (hudCanvas != null)
+            hudCanvas.SetActive(false);
     }
 
     public static void ReportDeflection()
@@ -118,72 +125,16 @@ public class ProjectileFeedback : MonoBehaviour
         instance.RefreshHud();
         if (IsGameOver)
         {
+            var completedRound = instance;
+            int score = completedRound.Score;
             Debug.Log("игра завершена");
             foreach (var projectile in FindObjectsByType<Projectile>(FindObjectsSortMode.None))
+            {
+                projectile.gameObject.SetActive(false);
                 Destroy(projectile.gameObject);
+            }
+            completedRound.RoundEnded?.Invoke(score, GetDifficulty(score).Level);
         }
-    }
-
-    void CreateHud(Camera camera)
-    {
-        var canvasObject = new GameObject("Player HUD", typeof(RectTransform), typeof(Canvas));
-        var canvas = canvasObject.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.WorldSpace;
-        var canvasRect = (RectTransform)canvas.transform;
-        canvasRect.SetParent(camera.transform, false);
-        //Расположение UI здоровья и очков
-        canvasRect.localPosition = new Vector3(-0.5f, 0.4f, 1f);
-        canvasRect.localScale = Vector3.one * 0.001f;
-        canvasRect.pivot = new Vector2(0.5f, 1f);
-        canvasRect.sizeDelta = new Vector2(360f, 185f);
-
-        hud = CreateLabel(canvasRect, "Health", 0f, 38f, 34, TextAnchor.MiddleLeft);
-
-        var track = CreatePanel(canvasRect, "Difficulty track", new Color(0.10f, 0.13f, 0.21f, 0.96f));
-        track.anchorMin = track.anchorMax = new Vector2(0f, 1f);
-        track.pivot = new Vector2(0f, 1f);
-        track.anchoredPosition = new Vector2(0f, -39f);
-        track.sizeDelta = new Vector2(canvasRect.sizeDelta.x, 34f);
-        progressFill = CreatePanel(track, "Difficulty progress", new Color(0.12f, 0.48f, 0.75f));
-        progressFill.anchorMin = Vector2.zero;
-        progressFill.offsetMin = Vector2.zero;
-        progressFill.offsetMax = Vector2.zero;
-
-        levelLabel = CreateLabel(track, "Current level", 0f, 34f, 26, TextAnchor.MiddleCenter);
-        minimumScoreLabel = CreateLabel(canvasRect, "Level start", 75f, 29f, 22, TextAnchor.MiddleLeft);
-        maximumScoreLabel = CreateLabel(canvasRect, "Level end", 75f, 29f, 22, TextAnchor.MiddleRight);
-        scoreLabel = CreateLabel(canvasRect, "Score", 105f, 38f, 34, TextAnchor.MiddleLeft);
-        chargeLabel = CreateLabel(canvasRect, "Charge", 145f, 38f, 30, TextAnchor.MiddleLeft);
-        RefreshHud();
-    }
-
-    static RectTransform CreatePanel(RectTransform parent, string name, Color color)
-    {
-        var panel = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-        panel.rectTransform.SetParent(parent, false);
-        panel.color = color;
-        panel.raycastTarget = false;
-        return panel.rectTransform;
-    }
-
-    static Text CreateLabel(RectTransform parent, string name, float top, float height, int fontSize, TextAnchor alignment)
-    {
-        var label = new GameObject(name, typeof(RectTransform), typeof(Text), typeof(Outline)).GetComponent<Text>();
-        var rect = label.rectTransform;
-        rect.SetParent(parent, false);
-        rect.anchorMin = new Vector2(0f, 1f);
-        rect.anchorMax = Vector2.one;
-        rect.pivot = new Vector2(0f, 1f);
-        rect.anchoredPosition = new Vector2(0f, -top);
-        rect.sizeDelta = new Vector2(0f, height);
-        label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        label.fontSize = fontSize;
-        label.alignment = alignment;
-        label.raycastTarget = false;
-        var outline = label.GetComponent<Outline>();
-        outline.effectColor = Color.black;
-        outline.effectDistance = new Vector2(2f, -2f);
-        return label;
     }
 
     void RefreshHud()
