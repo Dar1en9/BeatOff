@@ -69,7 +69,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 15303, guid: 0000000000000000f000000000000000, type: 0}
+  - {fileID: 2100000, guid: 103f84224dfa5434caab7959a15d1320, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -170,4 +170,4 @@ MonoBehaviour:
   impactVfxPrefab: {fileID: 0}
   debugLogs: 0
   droppedLifetime: 0.4
-  bonusPoints: 50
+  chargeAmount: 1

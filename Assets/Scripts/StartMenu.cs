@@ -33,7 +33,7 @@ public sealed class StartMenu : MonoBehaviour
     private static readonly string[] RuleBodies =
     {
         "Взмахните щитом левой или правой руки, чтобы отбить летящий снаряд. Отбитый снаряд может уничтожить растение, если попадёт в него.\n\nПропущенный снаряд отнимает 1 здоровье. У вас 5 единиц здоровья, и игра длится, пока они не закончатся.",
-        "<b>Опасные.</b> Когда растение созревает, оно лопается и выпускает снаряды. Отбивайте их щитом.\n\n<b>Безопасные.</b> Выпускают семена. Пропускайте их мимо щитов, чтобы поймать.\n\nРастения появляются на поле, выпускают снаряды или семена и увядают.",
+        "<b>Опасные.</b> Когда растение созревает, оно лопается и выпускает снаряды. Отбивайте их щитом.\n\n<b>Безопасные.</b> Выпускают семена (зелёные). Пропускайте их мимо щитов, чтобы поймать.\n\nРастения появляются на поле, выпускают снаряды или семена и увядают.",
         "Дайте семени долететь до вас, чтобы получить заряд. Количество собранных семян видно на шкале.\n\nКогда соберёте 10 семян, нажмите основную кнопку правого контроллера (A на Quest). Атака тратит заряд и убирает все растения и снаряды с поля.",
         "Каждый отбитый снаряд даёт 20 очков. С ростом счёта пауза между снарядами уменьшается.\n\n<b>1</b>     0–200 очков     ·     2 с\n<b>2</b>     201–600 очков     ·     1,5 с\n<b>3</b>     601–1500 очков     ·     1,2 с\n<b>4</b>     от 1501 очка     ·     1 с, до трёх снарядов одновременно\n\nНа четвёртом уровне шкала заполнена, а счёт продолжает расти."
     };
@@ -61,34 +61,6 @@ public sealed class StartMenu : MonoBehaviour
     [SerializeField] private Slider musicSlider;
     [SerializeField] private Text effectsValue;
     [SerializeField] private Text musicValue;
-
-    private CanvasPlacement menuPlacement;
-    private CanvasPlacement resultsPlacement;
-
-    private readonly struct CanvasPlacement
-    {
-        private readonly RectTransform canvas;
-        private readonly Transform anchor;
-        private readonly Pose localPose;
-
-        public CanvasPlacement(RectTransform canvas)
-        {
-            this.canvas = canvas;
-            anchor = canvas.parent;
-            localPose = new Pose(canvas.localPosition, canvas.localRotation);
-        }
-
-        public void Show()
-        {
-            if (canvas.parent != null || !canvas.gameObject.activeSelf)
-            {
-                var worldPose = anchor != null ? localPose.GetTransformedBy(anchor) : localPose;
-                canvas.SetParent(null, true);
-                canvas.SetPositionAndRotation(worldPose.position, worldPose.rotation);
-            }
-            canvas.gameObject.SetActive(true);
-        }
-    }
 
     private void OnEnable() => playerGameState.RoundEnded += ShowResults;
 
@@ -171,8 +143,6 @@ public sealed class StartMenu : MonoBehaviour
 
     private void Awake()
     {
-        menuPlacement = new CanvasPlacement(root);
-        resultsPlacement = new CanvasPlacement(resultsRoot);
         Bind(play, StartGame);
         Bind(retry, StartGame);
         Bind(openRules, () =>
@@ -257,16 +227,8 @@ public sealed class StartMenu : MonoBehaviour
         rules.gameObject.SetActive(page == rules);
         settings.gameObject.SetActive(page == settings);
         results.gameObject.SetActive(showResults);
-        if (showResults)
-        {
-            root.gameObject.SetActive(false);
-            resultsPlacement.Show();
-        }
-        else
-        {
-            resultsRoot.gameObject.SetActive(false);
-            menuPlacement.Show();
-        }
+        root.gameObject.SetActive(!showResults);
+        resultsRoot.gameObject.SetActive(showResults);
         EventSystem.current.SetSelectedGameObject(selected.gameObject);
     }
 
