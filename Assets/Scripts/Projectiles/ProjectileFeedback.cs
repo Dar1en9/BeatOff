@@ -23,6 +23,9 @@ public class ProjectileFeedback : MonoBehaviour
     [SerializeField] private Text maximumScoreLabel;
     [SerializeField] private RectTransform progressFill;
     [SerializeField] private GameObject hudCanvas;
+    private RectTransform hudRect;
+    private Camera hudCamera;
+    private Vector2 lastHudArea;
 
     internal event Action<int, int> RoundEnded;
 
@@ -71,8 +74,27 @@ public class ProjectileFeedback : MonoBehaviour
         {
             RefreshHud();
             hudCanvas.SetActive(true);
+            hudRect = (RectTransform)hudCanvas.transform;
+            hudCamera = hudCanvas.GetComponent<Canvas>().worldCamera;
+            FitHud();
         }
     }
+
+    private void FitHud()
+    {
+        if (!hudCamera) return;
+        MenuView.ViewExtents(hudCamera, out var extent, out _);
+        float distance = hudRect.localPosition.z;
+        var safe = extent * distance - Vector2.one * (hudCamera.stereoEnabled ? 0.045f : 0f);
+        if (safe == lastHudArea) return;
+        lastHudArea = safe;
+        float size = Mathf.Clamp(Mathf.Min(safe.x, safe.y), 0.12f, 1f);
+        hudRect.localScale = Vector3.one * (size * 0.00155f);
+        hudRect.anchoredPosition = new Vector2(-Mathf.Min(safe.x * 0.57f, 0.5f),
+            Mathf.Min(safe.y * 0.62f, 0.48f));
+    }
+
+    void LateUpdate() => FitHud();
 
     void OnDisable()
     {

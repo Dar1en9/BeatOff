@@ -18,6 +18,23 @@ public sealed class StartMenu : MonoBehaviour
     [SerializeField] private GameObject leftShield;
     [SerializeField] private GameObject rightShield;
 
+    [System.Serializable]
+    private class ShieldOption
+    {
+        public Mesh mesh;
+        public Material material;
+        public Button left;
+        public Button right;
+    }
+
+    [SerializeField] private RectTransform shields;
+    [SerializeField] private Button openShields;
+    [SerializeField] private Button closeShields;
+    [SerializeField] private ShieldOption[] shieldOptions;
+
+    private const string LeftShieldKey = "BeatOff.LeftShield";
+    private const string RightShieldKey = "BeatOff.RightShield";
+
     private const string EffectsKey = "BeatOff.EffectsVolume";
     private const string MusicKey = "BeatOff.MusicVolume";
     private const string BestScoreKey = "BeatOff.BestScore";
@@ -151,6 +168,19 @@ public sealed class StartMenu : MonoBehaviour
             Show(rules, ruleTabs[0]);
         });
         Bind(openSettings, () => Show(settings, effectsSlider));
+        Bind(openShields, () => Show(shields, shieldOptions[0].left));
+        Bind(closeShields, () =>
+        {
+            PlayerPrefs.Save();
+            Show(home, openShields);
+        });
+        foreach (var option in shieldOptions)
+        {
+            Bind(option.left, () => SelectShield(true, option));
+            Bind(option.right, () => SelectShield(false, option));
+        }
+        RestoreShield(true, LeftShieldKey);
+        RestoreShield(false, RightShieldKey);
         Bind(closeRules, () => Show(home, openRules));
         Bind(closeSettings, CloseSettings);
         Bind(returnHome, () => Show(home, play));
@@ -161,6 +191,47 @@ public sealed class StartMenu : MonoBehaviour
         }
         BindVolume(effectsSlider, effectsValue, EffectsKey);
         BindVolume(musicSlider, musicValue, MusicKey);
+    }
+
+    private void RestoreShield(bool left, string key)
+    {
+        string saved = PlayerPrefs.GetString(key);
+        var option = System.Array.Find(shieldOptions, item => item.mesh.name == saved);
+        ApplyShield(left, option ?? shieldOptions[0]);
+    }
+
+    private void SelectShield(bool left, ShieldOption option)
+    {
+        ApplyShield(left, option);
+        PlayerPrefs.SetString(left ? LeftShieldKey : RightShieldKey, option.mesh.name);
+    }
+
+    private void ApplyShield(bool left, ShieldOption option)
+    {
+        var hand = left ? leftShield : rightShield;
+        // The meshes are in metres, centred on the original controller attachment.
+        hand.transform.localScale = Vector3.one;
+        hand.GetComponent<MeshFilter>().sharedMesh = option.mesh;
+        hand.GetComponent<MeshRenderer>().sharedMaterial = option.material;
+        var box = hand.GetComponent<BoxCollider>();
+        box.center = option.mesh.bounds.center;
+        box.size = option.mesh.bounds.size;
+
+        foreach (var item in shieldOptions)
+        {
+            var button = left ? item.left : item.right;
+            bool selected = item == option;
+            button.targetGraphic.color = selected ? Lilac : Surface;
+            button.GetComponentInChildren<Text>(true).color = selected ? Ink : Cream;
+            button.transform.Find("Selected").gameObject.SetActive(selected);
+        }
+    }
+
+    private MenuView menuView;
+
+    private void OnDestroy()
+    {
+        if (menuView) Destroy(menuView.gameObject);
     }
 
     private void Start()
@@ -223,9 +294,13 @@ public sealed class StartMenu : MonoBehaviour
     private void Show(RectTransform page, Selectable selected)
     {
         bool showResults = page == results;
+        if (!menuView)
+            menuView = MenuView.Create(root.GetComponent<Canvas>().worldCamera, Ink, root.gameObject.layer);
+        menuView.Show(showResults ? resultsRoot : root);
         home.gameObject.SetActive(page == home);
         rules.gameObject.SetActive(page == rules);
         settings.gameObject.SetActive(page == settings);
+        shields.gameObject.SetActive(page == shields);
         results.gameObject.SetActive(showResults);
         root.gameObject.SetActive(!showResults);
         resultsRoot.gameObject.SetActive(showResults);
@@ -235,6 +310,7 @@ public sealed class StartMenu : MonoBehaviour
     private void StartGame()
     {
         EventSystem.current.SetSelectedGameObject(null);
+        menuView.gameObject.SetActive(false);
         root.gameObject.SetActive(false);
         resultsRoot.gameObject.SetActive(false);
         leftShield.SetActive(true);
