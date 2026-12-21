@@ -155,7 +155,7 @@ MonoBehaviour:
   speed: 10
   maxLifetime: 8
   useContinuousCollision: 1
-  damage: 10
+  damage: 1
   playerLayers:
     serializedVersion: 2
     m_Bits: 4

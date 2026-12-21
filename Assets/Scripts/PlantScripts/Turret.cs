@@ -131,22 +131,22 @@ public class Turret : MonoBehaviour
     protected virtual void Fire(Vector3 aimPoint)
     {
         Vector3 muzzlePos = GetMuzzlePosition();
-        Vector3 dir = (aimPoint - muzzlePos).normalized;
-
+        Vector3 displacement = aimPoint - muzzlePos;
+        if (displacement.sqrMagnitude < 0.0001f) return;
         if (spreadDegrees > 0f)
-            dir = ApplySpread(dir, spreadDegrees);
+            displacement = ApplySpread(displacement.normalized, spreadDegrees) * displacement.magnitude;
 
         GameObject projectileObject = Instantiate(
             projectilePrefab,
             muzzlePos,
-            Quaternion.LookRotation(dir)
+            Quaternion.LookRotation(displacement)
         );
 
         Projectile p = projectileObject.GetComponent<Projectile>();
 
         if (p != null)
         {
-            p.Initialize(dir, gameObject);
+            p.Initialize(displacement, gameObject);
             p.ReserveIncomingSlot();
             OnFired(p);
         }

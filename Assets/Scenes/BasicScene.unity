@@ -3263,6 +3263,10 @@ MonoBehaviour:
   specialSpawns:
   - prefab: {fileID: 5407044978393444477, guid: fe658ddee8fbc5d4d9fcfd1075e7f72f, type: 3}
     chance: 0.25
+  - prefab: {fileID: 8236676372687790327, guid: b1d5f90d1c367274b80a69248c10b503, type: 3}
+    chance: 0.15
+  - prefab: {fileID: 3782347037819481428, guid: 1bb3ea43bf41a9b4b91689a0d3d8894f, type: 3}
+    chance: 0.2
   spawnInterval: 2
   lifetime: 5
   maxAlive: 0

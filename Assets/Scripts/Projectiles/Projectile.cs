@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 
@@ -16,6 +17,9 @@ public class Projectile : MonoBehaviour
     [Header("Motion")]
     public float speed = 8f;
 
+    [Tooltip("Height in metres above the direct path at mid-flight. Zero for a straight shot.")]
+    [Min(0f)] public float arcHeight;
+
     [Tooltip("Seconds before the projectile auto-despawns. 0 = never.")]
     public float maxLifetime = 8f;
 
@@ -23,12 +27,15 @@ public class Projectile : MonoBehaviour
     public bool useContinuousCollision = true;
 
     [Header("Damage")]
-    public float damage = 10f;
+    [Min(1)] public int damage = 1;
 
     [Tooltip("Only apply damage to objects on these layers.")]
     public LayerMask playerLayers;
 
     [Header("Deflection")]
+    [Tooltip("Metres below the original return trajectory after travelling 10 m at launch speed.")]
+    [Min(0f)] public float returnDropAtTenMetres = 0.45f;
+
     [Tooltip("Minimum shield speed required to deflect. Below this, the shield blocks nothing.")]
     public float deflectSpeedThreshold = 2.5f;
 
@@ -55,8 +62,13 @@ public class Projectile : MonoBehaviour
     // Runtime
     private Rigidbody rb;
     private Collider col;
-    private Collider[] shooterColliders;
+    private readonly List<Collider> ignoredOnApproach = new();
     private Vector3 direction;
+    private Vector3 launchPosition;
+    private Vector3 directVelocity;
+    private float arcDuration;
+    private float arcElapsed;
+    private Vector3 flightVelocity;
     private bool isDeflected;
     private bool isDropped;
     public bool IsDropped => isDropped;
@@ -115,27 +127,31 @@ public class Projectile : MonoBehaviour
         rb.interpolation = RigidbodyInterpolation.Interpolate;
     }
 
-    /// <summary>Called by the turret after Instantiate.</summary>
-    public void Initialize(Vector3 dir, GameObject shooter)
+    /// <summary>Displacement is measured to the aim point at launch, before the player moves.</summary>
+    public void Initialize(Vector3 displacement, GameObject shooter)
     {
-        previousPosition = transform.position;
-        direction = dir.normalized;
+        launchPosition = previousPosition = transform.position;
+        direction = displacement.normalized;
+        directVelocity = direction * speed;
+        arcElapsed = 0f;
+        arcDuration = arcHeight > 0f && speed > 0f ? displacement.magnitude / speed : 0f;
 
         if (shooter != null)
         {
             // Ignore collisions with the shooter's own colliders.
-            shooterColliders = shooter.GetComponentsInChildren<Collider>();
-            foreach (var c in shooterColliders)
+            shooter.GetComponentsInChildren(ignoredOnApproach);
+            foreach (var c in ignoredOnApproach)
                 Physics.IgnoreCollision(col, c, true);
         }
 
-        rb.linearVelocity = direction * speed;
+        rb.linearVelocity = flightVelocity = directVelocity;
 
         if (maxLifetime > 0f)
         {
             despawnTime = Time.time + maxLifetime;
-
         }
+        if (arcDuration > 0f)
+            despawnTime = Mathf.Min(despawnTime, Time.time + arcDuration + 0.75f);
     }
 
     void FixedUpdate()
@@ -162,8 +178,30 @@ public class Projectile : MonoBehaviour
         }
         previousPosition = transform.position;
 
-        // Keep speed constant (in case physics nudged it).
-        if (!isDeflected && !isDropped && !hitPlayer && rb.linearVelocity.sqrMagnitude > 0.0001f)
+        if (isDropped || hitPlayer) return;
+        if (isDeflected)
+        {
+            // Scale acceleration by speed squared so slow shots can still reach the field.
+            float acceleration = 2f * returnDropAtTenMetres * speed * speed / 100f;
+            flightVelocity.y -= acceleration * Time.fixedDeltaTime;
+            rb.linearVelocity = flightVelocity;
+            if (flightVelocity.sqrMagnitude > 0.0001f)
+                rb.MoveRotation(Quaternion.LookRotation(flightVelocity));
+            return;
+        }
+        if (arcDuration > 0f)
+        {
+            // y = 4h*u*(1-u). The derivative at the step midpoint gives the exact
+            // displacement over that physics step, including the descending half.
+            float u = (arcElapsed + Time.fixedDeltaTime * 0.5f) / arcDuration;
+            float riseSpeed = 4f * arcHeight * (1f - 2f * u) / arcDuration;
+            flightVelocity = directVelocity + Vector3.up * riseSpeed;
+            direction = flightVelocity.normalized;
+            rb.linearVelocity = flightVelocity;
+            rb.MoveRotation(Quaternion.LookRotation(direction));
+            arcElapsed += Time.fixedDeltaTime;
+        }
+        else if (rb.linearVelocity.sqrMagnitude > 0.0001f)
         {
             rb.linearVelocity = rb.linearVelocity.normalized * speed;
         }
@@ -192,7 +230,7 @@ public class Projectile : MonoBehaviour
         if (other.GetComponentInParent<Projectile>() != null)
         {
             Physics.IgnoreCollision(col, other, true);
-            rb.linearVelocity = direction * speed;
+            rb.linearVelocity = flightVelocity;
             return;
         }
         if (other.isTrigger && other.GetComponentInParent<Shield>() == null
@@ -238,8 +276,9 @@ public class Projectile : MonoBehaviour
         // Only resolved player hits or the flight timeout may remove them.
         if (!isDeflected)
         {
+            ignoredOnApproach.Add(other);
             Physics.IgnoreCollision(col, other, true);
-            rb.linearVelocity = direction * speed;
+            rb.linearVelocity = flightVelocity;
             return;
         }
         if (IsInLayerMask(other.gameObject.layer, playerLayers)) return;
@@ -264,18 +303,20 @@ public class Projectile : MonoBehaviour
         despawnTime = maxLifetime > 0f ? Time.time + maxLifetime : float.PositiveInfinity;
 
         // Return towards the field; lateral hand motion steers within a 30 degree cone.
-        Vector3 returnDirection = -direction.normalized;
+        Vector3 returnDirection = arcDuration > 0f
+            ? (launchPosition - rb.position).normalized
+            : -direction;
         Vector3 lateralPush = Vector3.ProjectOnPlane(shield.Velocity, returnDirection)
             * shieldVelocityInfluence;
         lateralPush = Vector3.ClampMagnitude(lateralPush, speed * Mathf.Tan(30f * Mathf.Deg2Rad));
         direction = (returnDirection * speed + lateralPush).normalized;
-        rb.linearVelocity = direction * speed;
+        rb.linearVelocity = flightVelocity = direction * speed;
         transform.rotation = Quaternion.LookRotation(direction);
 
-        // The returning shot can hit the plant that fired it.
-        if (shooterColliders != null)
-            foreach (var c in shooterColliders)
-                if (c != null) Physics.IgnoreCollision(col, c, false);
+        // Restore the floor, scenery and plants passed on the way in.
+        foreach (var c in ignoredOnApproach)
+            if (c != null) Physics.IgnoreCollision(col, c, false);
+        ignoredOnApproach.Clear();
         // Re-layer so it no longer hits the player or shields.
         int layer = LayerMask.NameToLayer(deflectedLayerName);
         if (layer >= 0)
@@ -330,7 +371,7 @@ public class Projectile : MonoBehaviour
 
     protected virtual void OnPlayerHit()
     {
-        ProjectileFeedback.ReportDamage("попадание в игрока");
+        ProjectileFeedback.ReportDamage("попадание в игрока", damage);
     }
 
     void Drop()
@@ -342,7 +383,7 @@ public class Projectile : MonoBehaviour
         rb.angularVelocity = Vector3.zero;
         rb.useGravity = true;
         despawnTime = Time.time + Mathf.Max(0.1f, droppedLifetime);
-        ProjectileFeedback.ReportDamage("снаряд упал после контакта со щитом");
+        ProjectileFeedback.ReportDamage("снаряд упал после контакта со щитом", damage);
     }
 
     void Despawn()

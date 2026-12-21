@@ -135,14 +135,14 @@ public class ProjectileFeedback : MonoBehaviour
         return true;
     }
 
-    public static void ReportDamage(string reason)
+    public static void ReportDamage(string reason, int amount = 1)
     {
         if (IsGameOver) return;
 
         Debug.Log($"не отбито: {reason}");
         if (instance == null) return;
 
-        instance.health--;
+        instance.health = Mathf.Max(0, instance.health - Mathf.Max(1, amount));
         ScreenBorder.FlashDamage();
         instance.RefreshHud();
         if (IsGameOver)

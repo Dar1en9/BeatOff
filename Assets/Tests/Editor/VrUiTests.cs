@@ -31,7 +31,7 @@ public class VrUiTests
         play.onClick.Invoke();
         Assert.IsFalse(background.activeSelf);
         var feedback = assembly.GetType("ProjectileFeedback");
-        feedback.GetMethod("ReportDamage").Invoke(null, new object[] { "UI test" });
+        feedback.GetMethod("ReportDamage").Invoke(null, new object[] { "UI test", 1 });
         yield return null;
         Capture();
         AssertEdges(1);
